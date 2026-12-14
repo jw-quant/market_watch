@@ -4,7 +4,9 @@ Email the latest morning report PDF.
 
 Cowork writes:  <DATA_ROOT>/market_watch/processed/morning_report/{TIMESTAMP}_report.pdf
 This script:    finds the latest one and emails it — only if it was written in the
-                last --max-age-hours (default 6), so a failed day never resends an old report.
+                last --max-age-hours (default 6), so a failed day never resends an old report,
+                and only once: the sent file's name is kept in .last_sent beside the PDFs, so
+                running it twice (a second try for slow days) never emails the same report twice.
 
 Usage:
   python jobs/send_report.py                          # auto-find latest PDF
@@ -63,6 +65,11 @@ def main():
               "today's report was not generated; not sending")
         sys.exit(2)
 
+    sent_marker = pdf_path.parent / ".last_sent"
+    if not args.pdf and sent_marker.exists() and sent_marker.read_text(encoding="utf-8").strip() == pdf_path.name:
+        print(f"[send-report] {pdf_path.name} was already sent; nothing to do")
+        return
+
     print(f"[send-report] sending: {pdf_path.name}")
 
     from src.utility.emailer import send_report
@@ -72,6 +79,8 @@ def main():
         "attachments": [str(pdf_path)],
     }
     send_report(payload)
+    if not args.pdf:
+        sent_marker.write_text(pdf_path.name, encoding="utf-8")
     print("[send-report] done")
 
 
