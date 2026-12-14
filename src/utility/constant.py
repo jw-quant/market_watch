@@ -61,7 +61,9 @@ def _load_tickers_config() -> dict:
 TICKERS_CONFIG = _load_tickers_config()
 
 BENCHMARK = TICKERS_CONFIG.get("benchmark", ["SPY"])
-SECTOR_TICKERS = TICKERS_CONFIG.get("sector", [])
+# Sector ETFs always come from SECTOR_TICKER_NAME_MAP (the config has no "sector" key);
+# without them their prices were never refreshed and the sector overview went stale.
+SECTOR_TICKERS = list(SECTOR_TICKER_NAME_MAP.keys())
 CORE_TICKERS = TICKERS_CONFIG.get("core", TICKERS_CONFIG.get("static", []))
 HOT_TICKERS = TICKERS_CONFIG.get("hot", [])
 CANDIDATE_TICKERS = TICKERS_CONFIG.get("candidates", [])
@@ -74,7 +76,7 @@ def get_smf_tickers() -> list:
     """Re-read config + state from disk and return the current universe (candidates excluded)."""
     config = _load_tickers_config()
     benchmark = config.get("benchmark", ["SPY"])
-    sector = config.get("sector", [])
+    sector = list(SECTOR_TICKER_NAME_MAP.keys())
     core = config.get("core", config.get("static", []))
     hot = config.get("hot", [])
     return list(dict.fromkeys(benchmark + sector + core + hot))
