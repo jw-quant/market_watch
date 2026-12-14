@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Email the latest PDF from data/morning_report/.
+Email the latest morning report PDF.
 
-Cowork writes:  data/morning_report/{TIMESTAMP}_report.pdf
-This script:    finds the latest one and emails it.
+Cowork writes:  <DATA_ROOT>/market_watch/processed/morning_report/{TIMESTAMP}_report.pdf
+This script:    finds the latest one and emails it — only if it was written in the
+                last --max-age-hours (default 6), so a failed day never resends an old report.
 
 Usage:
   python jobs/send_report.py                          # auto-find latest PDF
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -36,6 +38,8 @@ def main():
                         help="Explicit PDF path (default: latest in data/morning_report/)")
     parser.add_argument("--subject", type=str, default=None,
                         help="Email subject override")
+    parser.add_argument("--max-age-hours", type=float, default=6,
+                        help="Skip sending if the newest PDF is older than this (0 = no check)")
     args = parser.parse_args()
 
     today = date.today().isoformat()
@@ -52,6 +56,12 @@ def main():
     if not pdf_path.exists():
         print(f"[send-report] PDF not found: {pdf_path}")
         sys.exit(1)
+
+    age_h = (time.time() - pdf_path.stat().st_mtime) / 3600
+    if not args.pdf and args.max_age_hours and age_h > args.max_age_hours:
+        print(f"[send-report] newest PDF {pdf_path.name} is {age_h:.1f}h old (> {args.max_age_hours}h) — "
+              "today's report was not generated; not sending")
+        sys.exit(2)
 
     print(f"[send-report] sending: {pdf_path.name}")
 
