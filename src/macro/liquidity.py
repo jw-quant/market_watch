@@ -33,7 +33,9 @@ import pandas as pd
 from src.common.env import load_env
 
 _FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
-_MACRO_DIR = Path(__file__).resolve().parents[2] / "data" / "macro" / "liquidity"
+from src.utility.constant import MACRO_DIR
+
+_MACRO_DIR = Path(MACRO_DIR)
 
 SERIES_MAP: dict[str, str] = {
     "WALCL":     "Fed Total Assets",

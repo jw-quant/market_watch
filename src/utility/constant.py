@@ -19,42 +19,42 @@ import json
 from pathlib import Path
 import os
 
+from src.util.env import load_env
+from src.util.paths import data_path
+
+load_env()  # C:/repos/.secrets/common.env -> market_watch.env -> ./.env
+
 ROOT_DIR = Path(__file__).resolve().parents[2]  # market_watch/ repo root
-DATA_DIR = str(ROOT_DIR / "data")               # project-specific data
+PROJECT = "market_watch"
+
+# ---- Ticker universe ----
+# Curated part (benchmark, core, blocked) is config, kept in git:
+UNIVERSE_CONFIG_PATH = ROOT_DIR / "config" / "universe.json"
+EXCLUSION_PATH = ROOT_DIR / "config" / "dynamic_exclusions.txt"   # optional, one ticker per line
+# Dynamic part (hot, candidates) is state, rewritten daily by src/reddit/wisdomprocess.py:
+UNIVERSE_DIR = data_path(PROJECT, "interim", "universe")
+UNIVERSE_STATE_PATH = UNIVERSE_DIR / "universe_state.json"
+TICKER_STATE_PATH = UNIVERSE_DIR / "ticker_state.csv"
 
 
-def _ensure_env() -> None:
-    """Load .env from repo root if DATA_ROOT not already set."""
-    if os.getenv("DATA_ROOT"):
-        return
-    env_path = ROOT_DIR / ".env"
-    if not env_path.exists():
-        return
-    with open(env_path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, _, v = line.partition("=")
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
-
-_ensure_env()
-
-# Shared data root — repos/data/ when DATA_ROOT set, else market_watch/data/
-_shared_root = Path(os.getenv("DATA_ROOT", str(ROOT_DIR)))
-_SHARED_DATA = _shared_root / "data"
-
-TICKERS_CONFIG_PATH = _SHARED_DATA / "config" / "tickers.json"
+def _read_json(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    with path.open("r", encoding="utf-8") as f:
+        out = json.load(f)
+    if not isinstance(out, dict):
+        raise ValueError(f"Expected a JSON object: {path}")
+    return out
 
 
 def _load_tickers_config() -> dict:
-    if not TICKERS_CONFIG_PATH.exists():
-        raise FileNotFoundError(f"Ticker config not found: {TICKERS_CONFIG_PATH}")
-    with TICKERS_CONFIG_PATH.open("r", encoding="utf-8") as f:
-        config = json.load(f)
-    if not isinstance(config, dict):
-        raise ValueError(f"Ticker config must be a JSON object: {TICKERS_CONFIG_PATH}")
+    """Curated config merged with the latest dynamic state."""
+    if not UNIVERSE_CONFIG_PATH.exists():
+        raise FileNotFoundError(f"Ticker config not found: {UNIVERSE_CONFIG_PATH}")
+    config = _read_json(UNIVERSE_CONFIG_PATH)
+    state = _read_json(UNIVERSE_STATE_PATH)
+    config["hot"] = state.get("hot", [])
+    config["candidates"] = state.get("candidates", [])
     return config
 
 
@@ -66,19 +66,18 @@ CORE_TICKERS = TICKERS_CONFIG.get("core", TICKERS_CONFIG.get("static", []))
 HOT_TICKERS = TICKERS_CONFIG.get("hot", [])
 CANDIDATE_TICKERS = TICKERS_CONFIG.get("candidates", [])
 
-# Final universe (loaded at import time; use get_smf_tickers() for a fresh read after tickers.json updates)
+# Final universe (loaded at import time; use get_smf_tickers() for a fresh read after the reddit step)
 SMF_TICKERS = list(dict.fromkeys(BENCHMARK + SECTOR_TICKERS + CORE_TICKERS + HOT_TICKERS + CANDIDATE_TICKERS))
 
 
 def get_smf_tickers() -> list:
-    """Re-read tickers.json from disk and return the current full universe."""
+    """Re-read config + state from disk and return the current universe (candidates excluded)."""
     config = _load_tickers_config()
     benchmark = config.get("benchmark", ["SPY"])
     sector = config.get("sector", [])
     core = config.get("core", config.get("static", []))
     hot = config.get("hot", [])
-    candidates = config.get("candidates", [])
-    return list(dict.fromkeys(benchmark + sector + core +hot ))
+    return list(dict.fromkeys(benchmark + sector + core + hot))
 
 def get_sectors() -> list:
     """Return sector ETFs from the single source of truth: SECTOR_TICKER_NAME_MAP."""
@@ -88,17 +87,20 @@ def get_sectors() -> list:
 # How far back to pull (in calendar days). Using 370 to comfortably cover ~252 trading days.
 LOOKBACK_DAYS = 370
 
-# ---- Data directories (single source of truth) ----
-# Shared — follow DATA_ROOT (repos/data/)
-PRICES_DIR          = str(_SHARED_DATA / "prices")
-OPTIONS_DIR         = str(_SHARED_DATA / "options")
+# ---- Data directories (single source of truth; see src/util/paths.py in src-core) ----
+# Shared with other repos
+PRICES_DIR          = str(data_path("shared", "raw", "prices"))
+OPTIONS_DIR         = str(data_path("shared", "processed", "atm_iv"))
 
-# Project-specific — always market_watch/data/
-NEWS_DIR            = f"{DATA_DIR}/news"
-REDDIT_DIR          = f"{DATA_DIR}/reddit"
-REPORTS_DIR         = f"{DATA_DIR}/reports"
+# market_watch only
+NEWS_DIR            = str(data_path(PROJECT, "raw", "news"))
+REDDIT_DIR          = str(data_path(PROJECT, "raw", "reddit"))
+MACRO_DIR           = str(data_path(PROJECT, "raw", "macro", "liquidity"))
+REPORT_CACHE_DIR    = str(data_path(PROJECT, "interim", "report_cache"))
+REPORTS_DIR         = str(data_path(PROJECT, "processed", "reports"))
 GRAPHS_DIR          = f"{REPORTS_DIR}/graphs"
-MORNING_REPORT_DIR  = f"{DATA_DIR}/morning_report"
+MORNING_REPORT_DIR  = str(data_path(PROJECT, "processed", "morning_report"))
+SECTOR_CSV          = str(data_path(PROJECT, "processed", "sector.csv"))
 
 # Free-tier is ~5 req/min. One request per ticker => ~12s spacing.
 RATE_LIMIT_SECS = 12

@@ -1,11 +1,13 @@
 name: Daily Premarket
 
-# Triggered by cron-job.org at exactly 6:45 AM America/New_York via workflow_dispatch.
-# The GitHub internal schedule below is a fallback only — it may fire late due to
-# GitHub's shared runner queue. Remove it once cron-job.org is confirmed working.
+# Triggered by cron-job.org at 6:45 AM America/New_York via workflow_dispatch.
+# No `schedule:` trigger on purpose: on a public repo GitHub disables scheduled
+# workflows after 60 days without commits (this one went `disabled_inactivity`
+# on 2026-10-05). workflow_dispatch alone is never auto-disabled.
+#
+# Data: one OneDrive folder for every repo (see src-core src/util/paths.py).
+# CI pulls only what this job reads — shared/ and market_watch/ — and copies back.
 on:
-  schedule:
-    - cron: '45 11 * * 1-5'  # fallback: 6:45 AM EST / 7:45 AM EDT — imprecise, see above
   workflow_dispatch:
 
 jobs:
@@ -50,13 +52,14 @@ jobs:
 
       - name: Download data from OneDrive
         run: |
-          mkdir -p repos/data
-          rclone copy "onedrive:Desktop/repos/data" repos/data --transfers=8 -v
+          mkdir -p data/shared data/market_watch
+          rclone copy "onedrive:data/shared" data/shared --transfers=8 -v
+          rclone copy "onedrive:data/market_watch" data/market_watch --transfers=8 -v
 
       - name: Run premarket.py
         working-directory: repos/market_watch
         env:
-          DATA_ROOT: ${{ github.workspace }}/repos
+          DATA_ROOT: ${{ github.workspace }}/data
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           SCHWAB_CLIENT_ID: ${{ secrets.SCHWAB_CLIENT_ID }}
           SCHWAB_CLIENT_SECRET: ${{ secrets.SCHWAB_CLIENT_SECRET }}
@@ -85,13 +88,13 @@ jobs:
       - name: Sync data back to OneDrive
         if: always()
         run: |
-          rclone copy repos/data "onedrive:Desktop/repos/data" --transfers=8 -v
-          rclone copy "repos/market_watch/data/reports" "onedrive:Desktop/repos/market_watch/data/reports" --transfers=8 -v
+          rclone copy data/shared "onedrive:data/shared" --transfers=8 -v
+          rclone copy data/market_watch "onedrive:data/market_watch" --transfers=8 -v
 
       - name: Upload reports as run artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: premarket-run-${{ github.run_number }}
-          path: repos/market_watch/data/reports/
+          path: data/market_watch/processed/
           retention-days: 14

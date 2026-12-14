@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 from datetime import date
 
-from src.utility.constant import SMF_TICKERS, BENCHMARK, SECTOR_TICKERS, PRICES_DIR, REPORTS_DIR, DATA_DIR, SECTOR_TICKER_NAME_MAP
+from src.utility.constant import SMF_TICKERS, BENCHMARK, SECTOR_TICKERS, PRICES_DIR, REPORT_CACHE_DIR, SECTOR_CSV, SECTOR_TICKER_NAME_MAP
 
 LAM = 0.94  # EWMA lambda (RiskMetrics-ish)
 W_W, W_M = 5, 21            # week, month in trading days
@@ -275,7 +275,7 @@ def generate_macro(tickers: Iterable[str] | None = None, asof_date: date | str |
 
     # Persist wide-format per-day snapshot to data/sector.csv (one row per market_date)
     market_date = today.isoformat() if isinstance(today, date) else str(today)
-    sector_file = Path(DATA_DIR) / "sector.csv"
+    sector_file = Path(SECTOR_CSV)
     fixed_cols = [
         "Date", "S&P 500", "Nasdaq", "Gold", "Oil", "Long Treasuries", "Investment Grade Credit",
         "Treasury - HY", "US Dollar", "Bitcoin", "VIX", "Chips", "Financials", "Energy", "Notes"
@@ -344,7 +344,7 @@ def generate_reports(tickers: Iterable[str] | None = None, asof_date: date | str
     summary = summary.sort_values("symbol").reset_index(drop=True)
 
     # Save snapshot
-    out_dir = Path(REPORTS_DIR) / "cache"
+    out_dir = Path(REPORT_CACHE_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     today = date.today() if asof_date is None else (date.fromisoformat(asof_date) if isinstance(asof_date, str) else asof_date)
     out_path = out_dir / f"equity_summary_{today.strftime('%Y%m%d')}.csv"

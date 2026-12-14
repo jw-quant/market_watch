@@ -25,7 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import numpy as np
 import pandas as pd
 
-_MACRO_DIR = Path(__file__).resolve().parents[2] / "data" / "macro" / "liquidity"
+from src.utility.constant import MACRO_DIR
+
+_MACRO_DIR = Path(MACRO_DIR)
 
 METRICS = ["WALCL", "WTREGEN", "RRPONTSYD", "WRESBAL", "DFII10", "SOFR", "net_liquidity"]
 

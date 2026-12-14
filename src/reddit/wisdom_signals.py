@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 
-REDDIT_DIR = Path("data") / "reddit"
+from src.utility.constant import REDDIT_DIR as _REDDIT_DIR
+
+REDDIT_DIR = Path(_REDDIT_DIR)
 
 
 # ---Data Loaders ────────────────────────────────────────────────────────────

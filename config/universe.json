@@ -1,0 +1,16 @@
+{
+  "benchmark": [
+    "SPY"
+  ],
+  "core": [
+    "AACI"
+  ],
+  "blocked": [
+    "IT",
+    "ALL",
+    "ON",
+    "SO",
+    "ARE",
+    "FOR"
+  ]
+}

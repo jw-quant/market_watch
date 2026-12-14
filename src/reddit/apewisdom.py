@@ -18,7 +18,8 @@ def load_env():
 
 def get_output_dir(as_of: date) -> Path:
     """Return dated output directory under data/reddit/YYYY-MM-DD."""
-    out_dir = Path("data") / "reddit" / as_of.isoformat()
+    from src.utility.constant import REDDIT_DIR
+    out_dir = Path(REDDIT_DIR) / as_of.isoformat()
     out_dir.mkdir(parents=True, exist_ok=True)
     return out_dir
 

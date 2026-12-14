@@ -33,7 +33,8 @@ def _env_int(name: str, default: int) -> int:
 
 
 def get_output_dir(as_of: date) -> Path:
-    out_dir = Path("data") / "news" / as_of.isoformat()
+    from src.utility.constant import NEWS_DIR
+    out_dir = Path(NEWS_DIR) / as_of.isoformat()
     out_dir.mkdir(parents=True, exist_ok=True)
     return out_dir
 

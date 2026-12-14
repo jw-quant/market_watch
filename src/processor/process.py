@@ -27,7 +27,8 @@ def _b64_data_url_jpg(p: Path) -> str:
 
 
 def _ensure_reports_dir() -> Path:
-    out_dir = Path("data") / "reports"
+    from src.utility.constant import REPORTS_DIR
+    out_dir = Path(REPORTS_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     return out_dir
 

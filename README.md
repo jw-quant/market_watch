@@ -21,7 +21,7 @@ The pipeline is designed around four lanes that run in sequence:
 
 ```
 premarket.py
-  ├─ 1. Reddit / ApeWisdom     → updates tickers.json (hot / candidates)
+  ├─ 1. Reddit / ApeWisdom     → updates the universe state (hot / candidates)
   ├─ 2. Equity                 → Polygon prices → signals → sector overview
   ├─ 3. Options                → Polygon options → IV spike flags
   ├─ 4. Claude                 → concludes and organizes artifacts into a report
@@ -44,7 +44,7 @@ premarket.py
 - Replaces stale `ret_d` (yesterday's close-to-close) with the live premarket move
 - `z_last_21` recomputed with `r_pc` as the current return against the historical baseline
 - Graceful fallback to `r_cc[-1]` if Schwab is unavailable or outside premarket hours
-- OAuth 2.0 refresh-token flow; refresh token auto-rotates on every use and is written back to `.env`
+- OAuth 2.0 refresh-token flow; refresh token auto-rotates on every use and is written back to the env file it came from (`C:\repos\.secrets\...` locally, `.env` in CI)
 
 ### Equity Signal Engine
 Per-ticker daily metrics across the full universe:
@@ -67,7 +67,7 @@ Per-ticker daily metrics across the full universe:
 - `flag_recent_abnormal`: `|z_last_21| ≥ 3.0` OR `|gap_z_21| ≥ 2.5`
 
 ### Sector & Macro Snapshot
-Cross-asset daily return snapshot across equities, rates, credit, commodities, crypto, and volatility. Includes a derived Treasury–HY spread row (TLT − HYG). Appended to `data/sector.csv` as a wide-format time series.
+Cross-asset daily return snapshot across equities, rates, credit, commodities, crypto, and volatility. Includes a derived Treasury–HY spread row (TLT − HYG). Appended to `<DATA_ROOT>/market_watch/processed/sector.csv` as a wide-format time series.
 
 ### Options — IV Spike Detection
 - ATM implied volatility series per ticker via Polygon options chains
@@ -78,25 +78,23 @@ Cross-asset daily return snapshot across equities, rates, credit, commodities, c
 ### Reddit Sentiment — ApeWisdom
 - Fetches top-100 mentions from ApeWisdom (WSB + all subreddits)
 - 30-day rolling hot list / 60-day candidate list with decay logic
-- Writes `tickers.json` with canonical keys: `benchmark`, `sector`, `core`, `hot`, `candidates`, `blocked`
+- Writes `hot` / `candidates` to `<DATA_ROOT>/market_watch/interim/universe/universe_state.json` (with `ticker_state.csv` beside it); never rewrites the curated config
 - Universe used for equity + options pipeline is refreshed from disk after this step
 
-### Ticker Universe — `data/config/tickers.json`
-```json
-{
-  "benchmark": ["SPY"],
-  "sector":    ["SPY", "QQQ", "GLD", "USO", "TLT", "LQD", "HYG", "UUP", "IBIT", "SMH", "XLF", "XLE", "VXX"],
-  "core":      [...],
-  "hot":       [...],
-  "candidates": [...],
-  "blocked":   [...]
-}
-```
-`hot` and `candidates` are updated daily by the Reddit pipeline. `blocked` prevents common English words from being treated as tickers.
+### Ticker Universe
+Two parts, merged at import by `src/utility/constant.py`:
+
+- **Config** — `config/universe.json` (in git, edit by hand): `benchmark`, `core`, `blocked`.
+  `blocked` keeps common English words from being treated as tickers. Optional
+  `config/dynamic_exclusions.txt` adds more exclusions, one per line.
+- **State** — `<DATA_ROOT>/market_watch/interim/universe/universe_state.json`: `hot` and
+  `candidates`, rewritten daily by the Reddit pipeline.
+
+Sector ETFs come from `SECTOR_TICKER_NAME_MAP` in `constant.py`.
 
 ### Email Delivery
 - SMTP with TLS (Gmail default)
-- `jobs/send_report.py` — standalone script that finds the latest PDF in `data/morning_report/` and emails it
+- `jobs/send_report.py` — standalone script that finds the latest PDF in `<DATA_ROOT>/market_watch/processed/morning_report/` and emails it
 - Configurable recipients via `SMF_EMAIL_TO` env var
 
 ---
@@ -110,7 +108,7 @@ market_watch/
 │  └─ send_report.py        # standalone email sender
 ├─ src/
 │  ├─ common/
-│  │  └─ env.py             # .env loader, getenv_required
+│  │  └─ env.py             # re-exports src-core's env loader (.secrets → .env)
 │  ├─ prices/
 │  │  ├─ polygon_client.py  # Polygon OHLC + dividend fetch
 │  │  ├─ schwab_client.py   # Schwab OAuth + premarket price
@@ -120,22 +118,34 @@ market_watch/
 │  │  └─ options_process.py # IV series + spike detection
 │  ├─ reddit/
 │  │  ├─ apewisdom.py       # ApeWisdom API client
-│  │  └─ wisdomprocess.py   # ticker state + tickers.json writer
+│  │  └─ wisdomprocess.py   # ticker state + universe state writer
 │  ├─ processor/            # report assembly and email payload
 │  └─ utility/
 │     ├─ constant.py        # paths, ticker lists, SMTP config
 │     └─ emailer.py         # send_report / send_payload
-├─ data/
-│  ├─ config/
-│  │  └─ tickers.json       # ticker universe (git-ignored)
-│  ├─ prices/               # per-ticker OHLC CSVs (git-ignored)
-│  ├─ options/              # per-ticker IV series CSVs (git-ignored)
-│  ├─ reports/              # daily text artifacts (git-ignored)
-│  └─ morning_report/       # PDF reports for email (git-ignored)
+├─ config/
+│  └─ universe.json      # curated ticker config (benchmark, core, blocked)
 ├─ .env.example
 ├─ requirements.txt
 └─ README.md
 ```
+
+### Data and keys
+Code only lives here. Data lives in one folder shared by every repo — `DATA_ROOT`
+(default `~/OneDrive/data`), via `data_path()` in src-core:
+
+```
+<DATA_ROOT>/
+├─ shared/raw/prices/              # per-ticker OHLC CSVs (also used by backtest, portfolio_dashboard)
+├─ shared/processed/atm_iv/        # per-ticker ATM IV series
+└─ market_watch/
+   ├─ raw/{reddit,news,macro/liquidity}/
+   ├─ interim/{universe,report_cache}/
+   └─ processed/{reports,morning_report,sector.csv}
+```
+
+Keys live in `C:\repos\.secrets\common.env` and `market_watch.env` (local only, never
+committed); a `.env` in the repo still works and overrides them.
 
 ---
 

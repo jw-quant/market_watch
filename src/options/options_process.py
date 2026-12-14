@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from datetime import date
 
-from src.utility.constant import SMF_TICKERS, OPTIONS_DIR, REPORTS_DIR, BENCHMARK
+from src.utility.constant import SMF_TICKERS, OPTIONS_DIR, REPORT_CACHE_DIR, BENCHMARK
 
 LAM = 0.94
 BASELINE_W = 21
@@ -108,7 +108,7 @@ def generate_options_report(tickers: Iterable[str] | None = None):
 
     summary = pd.DataFrame(rows).sort_values("ticker").reset_index(drop=True)
 
-    out_dir = Path(REPORTS_DIR) / "cache"
+    out_dir = Path(REPORT_CACHE_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     today = date.today().strftime("%Y%m%d")
     out_path = out_dir / f"options_summary_{today}.csv"

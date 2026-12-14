@@ -13,9 +13,13 @@ HOT_SIZE = 40
 HOT_STALE_DAYS = 30
 CANDIDATE_STALE_DAYS = 60
 
-TICKERS_CONFIG_PATH = Path("data") / "config" / "tickers.json"
-STATE_PATH = Path("data") / "reddit" / "ticker_state.csv"
-EXCLUSION_PATH = Path("data") / "config" / "dynamic_exclusions.txt"
+from src.utility.constant import (
+    UNIVERSE_CONFIG_PATH,
+    UNIVERSE_STATE_PATH,
+    TICKER_STATE_PATH as STATE_PATH,
+    EXCLUSION_PATH,
+    REDDIT_DIR,
+)
 
 DEFAULT_EXCLUSIONS = {
     "SPY", "QQQ", "GLD", "USO", "TLT", "LQD", "HYG", "UUP", "IBIT", "SOXX", "XLF", "XLE", "VXX",
@@ -42,7 +46,7 @@ def load_env() -> None:
 
 
 def get_reddit_day_dir(as_of: date) -> Path:
-    p = Path("data") / "reddit" / as_of.isoformat()
+    p = Path(REDDIT_DIR) / as_of.isoformat()
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -95,12 +99,13 @@ def load_today_apewisdom(as_of: date) -> pd.DataFrame:
 
 
 def load_tickers_config() -> dict:
-    if not TICKERS_CONFIG_PATH.exists():
-        return {}
-    with TICKERS_CONFIG_PATH.open("r", encoding="utf-8") as f:
+    """Curated config (benchmark, core, blocked) — in git at config/universe.json."""
+    if not UNIVERSE_CONFIG_PATH.exists():
+        raise FileNotFoundError(f"Ticker config not found: {UNIVERSE_CONFIG_PATH}")
+    with UNIVERSE_CONFIG_PATH.open("r", encoding="utf-8") as f:
         cfg = json.load(f)
     if not isinstance(cfg, dict):
-        raise ValueError("tickers.json must be a JSON object")
+        raise ValueError("universe.json must be a JSON object")
     return cfg
 
 
@@ -273,24 +278,14 @@ def save_state(state_df: pd.DataFrame) -> None:
     print(f"[wisdomprocess] saved rolling state: {STATE_PATH}")
 
 
-def save_tickers_json(config: dict, hot: list[str], candidates: list[str]) -> None:
-    benchmark = _to_upper_list(config.get("benchmark", ["SPY"]))
-    core = _to_upper_list(config.get("core", config.get("static", [])))
-    blocked = _to_upper_list(config.get("blocked", []))
-
-    out = {
-        "benchmark": benchmark,
-        "core": core,
-        "hot": hot,
-        "candidates": candidates,
-        "blocked": blocked,
-    }
-
-    TICKERS_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with TICKERS_CONFIG_PATH.open("w", encoding="utf-8") as f:
+def save_universe_state(hot: list[str], candidates: list[str], as_of: date) -> None:
+    """Write the dynamic part of the universe. The curated config is never rewritten."""
+    out = {"as_of": as_of.isoformat(), "hot": hot, "candidates": candidates}
+    UNIVERSE_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with UNIVERSE_STATE_PATH.open("w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
 
-    print(f"[wisdomprocess] updated ticker config: {TICKERS_CONFIG_PATH}")
+    print(f"[wisdomprocess] updated universe state: {UNIVERSE_STATE_PATH}")
 
 
 def main(as_of: date | None = None) -> dict:
@@ -326,7 +321,7 @@ def main(as_of: date | None = None) -> dict:
     # Enrich state with signal columns and save
     enriched = enrich_state(updated, raw_results, history, today=as_of)
     save_state(enriched)
-    save_tickers_json(cfg, hot, candidates)
+    save_universe_state(hot, candidates, as_of)
 
     # Compute all signal sections
     admin = {

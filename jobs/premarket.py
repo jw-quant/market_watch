@@ -17,7 +17,7 @@ from src.common.env import load_env
 load_env()  # must run before constant.py is imported (it reads env vars at import time)
 
 from src.utility.paths import get_img_dir, get_txt_dir
-from src.utility.constant import SECTOR_TICKER_NAME_MAP
+from src.utility.constant import SECTOR_TICKER_NAME_MAP, REPORTS_DIR
 
 
 # ---------------------------
@@ -29,7 +29,7 @@ def _now_tag() -> str:
 
 
 def _reports_dir() -> Path:
-    p = Path("data") / "reports"
+    p = Path(REPORTS_DIR)
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -37,8 +37,8 @@ def _reports_dir() -> Path:
 def _graphs_dir_candidates() -> List[Path]:
     # common places we’ve used across branches
     return [
-        Path("data") / "reports" / "graphs",
-        Path("data") / "reports" / "output_graphs",
+        Path(REPORTS_DIR) / "graphs",
+        Path(REPORTS_DIR) / "output_graphs",
         Path("output_graphs"),
     ]
 
@@ -117,7 +117,7 @@ def pipeline_equity(textlist: List[str], jpblist: List[str], market_date, ticker
       - update universe prices
       - generate equity abnormal-vol report
     Appends a compact text artifact to textlist.
-    Pass tickers explicitly after the Reddit step has updated tickers.json.
+    Pass tickers explicitly after the Reddit step has updated the universe state.
     """
     from src.prices.polygon_client import save_universe_excel
     from src.prices.smf_process import generate_reports, generate_macro
@@ -186,7 +186,7 @@ def pipeline_options(textlist: List[str], jpblist: List[str], market_date, ticke
       - update universe IV series (30D constant-maturity ATM close)
       - generate options IV spike report
     Appends a compact text artifact to textlist.
-    Pass tickers explicitly after the Reddit step has updated tickers.json.
+    Pass tickers explicitly after the Reddit step has updated the universe state.
     """
     from src.options.client import update_atm_iv_series
     from src.options.options_process import generate_options_report
@@ -254,7 +254,7 @@ def pipeline_liquidity(textlist: List[str], market_date) -> None:
 def pipeline_reddit_wisdom(textlist: List[str]) -> None:
     """
     Runs ApeWisdom fetch + dynamic ticker state update.
-    Updates data/reddit/ticker_state.csv and data/config/tickers.json.
+    Updates the universe state (hot / candidates + ticker_state.csv) under <DATA_ROOT>/market_watch/interim/universe/.
     """
     from src.reddit.apewisdom import main as apewisdom_main
     from src.reddit.wisdomprocess import main as wisdomprocess_main
@@ -549,7 +549,7 @@ def main(market_date=None):
         print("\n[ERROR] ApeWisdom ticker-state pipeline failed.")
         traceback.print_exc()
 
-    # Reload ticker universe from the freshly updated tickers.json
+    # Reload ticker universe from the freshly updated universe state
     from src.utility.constant import get_smf_tickers
     fresh_tickers = get_smf_tickers()
     from src.utility.constant import get_sectors
