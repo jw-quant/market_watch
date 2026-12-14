@@ -52,6 +52,16 @@ jobs:
 
       - name: Download data from OneDrive
         run: |
+          # Yes/no checks only — logs on a public repo are public, so never list folder names.
+          has() { rclone lsf "onedrive:$1" --max-depth 1 >/dev/null 2>&1 && echo yes || echo no; }
+          echo "onedrive:data/shared exists: $(has data/shared)"
+          echo "onedrive:data exists: $(has data)"
+          echo "onedrive:Desktop/repos/data (old layout) exists: $(has Desktop/repos/data)"
+          echo "onedrive:Desktop exists: $(has Desktop)"
+          if [ "$(has data/shared)" = no ]; then
+            echo "::error::onedrive:data/shared not found: RCLONE_CONFIG may point at a different OneDrive account, or the laptop hasn't uploaded data/ yet"
+            exit 1
+          fi
           mkdir -p data/shared data/market_watch
           rclone copy "onedrive:data/shared" data/shared --transfers=8 -v
           rclone copy "onedrive:data/market_watch" data/market_watch --transfers=8 -v
